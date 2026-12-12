@@ -69,6 +69,17 @@ const PatchChart = ({ rows, selected, onSelect, champ }) => {
             </div>
             <span className="mt-1 text-[9px] text-white/40 font-mono truncate max-w-full">{k}</span>
             {CHANGE[patchChanges.patches[k]?.[ck]] && (() => { const [s, label, cls] = CHANGE[patchChanges.patches[k][ck]]; return <span title={`패치 ${k} ${label}`} className={`text-[10px] font-black leading-none mt-0.5 ${cls}`}>{s}</span>; })()}
+            {/* 대회에 안 쓰인 패치(직전 표시 패치와 이 패치 사이)의 상향·하향 — 칸 사이 경계에 작게 표시 */}
+            {i > 0 && (() => {
+              const [a, b] = [pts[i - 1][0], k].map(patchKey);
+              const skip = Object.keys(patchChanges.patches).filter((p) => { const [M, m] = patchKey(p); return M === b[0] && M === a[0] && m > a[1] && m < b[1] && CHANGE[patchChanges.patches[p][ck]]; }).sort((x, y) => patchCmp(y, x));
+              return skip.length > 0 && (
+                <span title={skip.map((p) => `패치 ${p} ${CHANGE[patchChanges.patches[p][ck]][1]} (대회 미사용)`).join('\n')}
+                  className="absolute left-0 -translate-x-1/2 top-[calc(7rem+1.1rem)] z-[1] flex flex-col items-center text-[9px] font-black leading-none opacity-70">
+                  {skip.map((p) => { const [sym, , cls] = CHANGE[patchChanges.patches[p][ck]]; return <span key={p} className={cls}>{sym}</span>; })}
+                </span>
+              );
+            })()}
             {/* 이 패치로 경기가 치러진 국제 대회 */}
             <div className="mt-1 flex flex-col items-center gap-0.5">
               {lgs.filter(isIntl).map((l) => (leagueLogo(l)
@@ -200,9 +211,9 @@ export default function ChampionPage() {
     const boots = Object.entries(bootSum).map(([bb, v]) => [up && BOOT_UP[bb] ? BOOT_UP[bb] : v.k || `${bb}|${BOOT_NAME[bb] || bb}`, [v[0], v[1]]]).sort((x, y) => y[1][0] - x[1][0]).slice(0, 5);
     return [r, e.r[r]?.[0] || 0, all.filter(([k]) => !BOOTS.has(k.split('|')[0])).slice(0, 10), boots];
   });
-  const bottom = role === 'Bot' || role === 'Support';
-  const partners = !bottom ? Object.entries(mates).sort((a, b) => b[1][0] - a[1][0]).slice(0, 10) : role === 'Bot' || role === 'Support'
-    ? Object.entries(pairs).map(([k, v]) => { const [bot, sup] = k.split('|'); return role === 'Bot' && bot === name ? [sup, v] : role === 'Support' && sup === name ? [bot, v] : null; })
+  const bottom = curRole === 'Bot' || curRole === 'Support';
+  const partners = !bottom ? Object.entries(mates).sort((a, b) => b[1][0] - a[1][0]).slice(0, 10) : curRole === 'Bot' || curRole === 'Support'
+    ? Object.entries(pairs).map(([k, v]) => { const [bot, sup] = k.split('|'); return curRole === 'Bot' && bot === name ? [sup, v] : curRole === 'Support' && sup === name ? [bot, v] : null; })
       .filter(Boolean).sort((a, b) => b[1][0] - a[1][0]).slice(0, 10)
     : [];
 
@@ -282,7 +293,7 @@ export default function ChampionPage() {
 
           {partners.length > 0 && (
             <section>
-              <h2 className="flex items-center gap-1 text-xs font-black text-white/30 uppercase tracking-widest mb-3">같이 쓰인 {bottom ? <RoleIcon role={role === 'Bot' ? 'support' : 'bottom'} size={14} /> : '챔피언'}</h2>
+              <h2 className="flex items-center gap-1 text-xs font-black text-white/30 uppercase tracking-widest mb-3">같이 쓰인 {bottom ? <RoleIcon role={curRole === 'Bot' ? 'support' : 'bottom'} size={14} /> : '챔피언'}</h2>
               {/* 왼쪽 1–5위, 오른쪽 6–10위. 채용률 = 이 챔피언이 주 포지션으로 나온 경기 중 그 챔피언과 함께한 비율 */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10">
                 {[partners.slice(0, 5), partners.slice(5, 10)].filter((col) => col.length).map((col, ci) => (
@@ -295,7 +306,7 @@ export default function ChampionPage() {
                         <span className="w-5 text-center text-xs text-white/40 font-mono">{ci * 5 + i + 1}</span>
                         <ChampImg c={c} size={24} />
                         <span className="flex-1 truncate">{koName(c) || c}</span>
-                        <span className="w-24 text-right text-xs font-mono">{pct(n, bottom ? e.r[role]?.[0] || 0 : e.n)} <span className="text-white/40">({n})</span></span>
+                        <span className="w-24 text-right text-xs font-mono">{pct(n, bottom ? e.r[curRole]?.[0] || 0 : e.n)} <span className="text-white/40">({n})</span></span>
                         <span className="w-10 text-right text-xs font-mono text-white/60">{pct(w, n)}</span>
                       </Link>
                     ))}
