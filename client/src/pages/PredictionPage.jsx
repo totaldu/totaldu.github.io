@@ -14,7 +14,7 @@ import { applyLiveScores } from '../utils/liveScores';
 import teamsAll from '../data/lolTeamsAll.json';
 import React, { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { Target, Trophy, ExternalLink, Crown, Hourglass, ChevronDown } from 'lucide-react';
+import { Trophy, ExternalLink, Crown, Hourglass, ChevronDown } from 'lucide-react';
 import sim from '../data/lolSim.json';
 import simTpr from '../data/lolSimTpr.json'; // 같은 시뮬을 TPR 레이팅으로 돌린 결과 (?rank=tpr)
 import gpr from '../data/lolGpr.json';
@@ -356,7 +356,7 @@ const matchPrediction = (a, b) => {
 const MsiSlot = ({ s, predPct, onTeamClick, teamOverride }) => {
   // MSI(토너먼트) 진출 = 금색, 하위 라운드 승자 = 파랑, 탈락 = 빨강 배경
   const accent = s?.msi ? '#E8C77E' : s?.win ? '#60A5FA' : null;
-  const bg = s?.msi ? 'rgba(232,199,126,0.16)' : s?.win ? 'rgba(96,165,250,0.14)' : s?.elim ? 'rgba(248,113,113,0.18)' : 'transparent';
+  const bg = s?.msi ? 'rgba(232,199,126,0.16)' : s?.win ? 'rgba(96,165,250,0.24)' : s?.elim ? 'rgba(248,113,113,0.18)' : 'transparent';
   const label = s?.seed || s?.label || '';
   const ov = (s?.short && teamOverride?.[s.short]) || {};
   const tag = ov.tag || s?.short;
@@ -377,11 +377,11 @@ const MsiSlot = ({ s, predPct, onTeamClick, teamOverride }) => {
         <span className="text-xs text-white/35 truncate">{label || '미정'}</span>
       )}
       {s?.score != null ? (
-        <span className="ml-auto text-sm font-black font-mono shrink-0" style={{ color: accent || 'rgba(255,255,255,0.45)' }}>
+        <span className="ml-auto text-sm font-black tabular-nums shrink-0" style={{ color: accent || 'rgba(255,255,255,0.45)' }}>
           {s.score}
         </span>
       ) : predPct != null && (
-        <span className="ml-auto text-xs font-black font-mono shrink-0 text-white/55">
+        <span className="ml-auto text-[11px] font-bold tabular-nums shrink-0 text-white/45">
           {predPct}%
         </span>
       )}
@@ -453,9 +453,9 @@ const DemaciaBracket = ({ columns, teams, msiSet, msiMatchIds, elimSet, elimMatc
           {showDate && (m.day || m.time) && <span className="text-white/30 normal-case font-normal ml-auto">{[m.day?.replace(/^(\d+)-(\d+)$/, '$1/$2'), m.time].filter(Boolean).join(' ')}</span>}
         </span>
         )}
-        <div data-card-id={m.id} className="rounded-xl bg-white/5 border border-white/10 overflow-hidden">
+        <div data-card-id={m.id} className="relative rounded-lg bg-[#232733] border border-white/[0.14] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_8px_20px_-12px_rgba(0,0,0,0.8)]">
           <MsiSlot s={toSlot(m.a, aWin, pred ? null : m.scoreA, m.aFlag, m.id)} predPct={pred?.pA} onTeamClick={onTeamClick} teamOverride={teamOverride} />
-          <div className="relative h-px bg-white/10"><MatchButton a={{ short: aShort, score: m.scoreA }} b={{ short: bShort, score: m.scoreB }} /></div>
+          <div className="h-px bg-white/10"><MatchButton a={{ short: aShort, score: m.scoreA }} b={{ short: bShort, score: m.scoreB }} /></div>
           <MsiSlot s={toSlot(m.b, bWin, pred ? null : m.scoreB, m.bFlag, m.id)} predPct={pred?.pB} onTeamClick={onTeamClick} teamOverride={teamOverride} />
         </div>
       </div>
@@ -518,7 +518,7 @@ const DemaciaBracket = ({ columns, teams, msiSet, msiMatchIds, elimSet, elimMatc
     const sorted = list.slice().sort((x, y) => wins[y] - wins[x] || losses[x] - losses[y] || diff[y] - diff[x]);
     const rows = sorted.length > 0 ? sorted.map((short) => ({ short, w: wins[short], l: losses[short], d: diff[short] })) : [null, null, null];
     return (
-      <div className="mt-1 rounded-xl bg-white/5 border border-white/10 overflow-hidden">
+      <div className="mt-1 relative rounded-lg bg-[#232733] border border-white/[0.14] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_8px_20px_-12px_rgba(0,0,0,0.8)]">
         <div className="px-2.5 py-1.5 bg-white/10 text-[10px] font-black text-white/70 uppercase tracking-wider">순위표</div>
         {rows.map((r, i) => {
           const rank = i + 1;
@@ -600,7 +600,7 @@ const DemaciaBracket = ({ columns, teams, msiSet, msiMatchIds, elimSet, elimMatc
           style={{ overflow: 'visible' }}
         >
           {connPaths.map((d, i) => (
-            <path key={i} d={d} fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth={1.5} />
+            <path key={i} d={d} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth={1.5} />
           ))}
         </svg>
       )}
@@ -777,7 +777,31 @@ const alignSlotsToConnectors = (rounds, conns) => {
   }
   return out;
 };
-const MsiBracket = ({ rounds: roundsIn, totalRows, connectors: connData, cardPrefix = '', wrapScroll = true, onTeamClick, groupGap = false, teamOverride }) => {
+// totalRows/startRow 없는 대진(예: FST 녹아웃)도 공통 그리드 템플릿으로 — 1라운드는 2칸 간격,
+//   다음 라운드는 경기 수가 절반이면 두 이전 경기 사이 가운데, 같으면 같은 줄, 그 외엔 세로 가운데 정렬.
+const autoGridRows = (rounds) => {
+  let prev = null;
+  const out = rounds.map((r) => {
+    const n = r.matches.length;
+    const rows = r.matches.map((m, i) => {
+      if (!prev) return i * 2;
+      if (prev.length === 2 * n) return (prev[2 * i] + prev[2 * i + 1]) / 2;
+      if (prev.length === n) return prev[i];
+      const mid = (prev[0] + prev[prev.length - 1]) / 2;
+      return mid - (n - 1) + i * 2;
+    });
+    const lo = Math.min(...rows, 0);
+    prev = rows.map((x) => x - lo);
+    return { ...r, matches: r.matches.map((m, i) => ({ ...m, startRow: prev[i] })) };
+  });
+  return { rounds: out, totalRows: Math.max(...out.flatMap((r) => r.matches.map((m) => m.startRow))) + 1 };
+};
+console.assert(autoGridRows([{ matches: [{}, {}] }, { matches: [{}] }]).rounds[1].matches[0].startRow === 1, 'autoGridRows');
+
+const MsiBracket = ({ rounds: roundsIn0, totalRows: totalRows0, connectors: connData, cardPrefix = '', wrapScroll = true, onTeamClick, groupGap = false, teamOverride }) => {
+  const auto = useMemo(() => (!totalRows0 && !groupGap && roundsIn0?.length ? autoGridRows(roundsIn0) : null), [roundsIn0, totalRows0, groupGap]);
+  const roundsIn = auto ? auto.rounds : roundsIn0;
+  const totalRows = auto ? auto.totalRows : totalRows0;
   const rounds = useMemo(() => markFinalLosers(alignSlotsToConnectors(roundsIn, connData)), [roundsIn, connData]);
   const useGrid = !!totalRows;
   const colH = useGrid ? gridSlotTop(totalRows - 1) + 2 * ACTUAL_SLOT_H + 2 : undefined;
@@ -894,7 +918,7 @@ const MsiBracket = ({ rounds: roundsIn, totalRows, connectors: connData, cardPre
           }}>
             {connPaths.map((d, i) => (
               <path key={i} d={d}
-                stroke="rgba(255,255,255,0.2)" strokeWidth={1.5}
+                stroke="rgba(255,255,255,0.14)" strokeWidth={1.5}
                 fill="none" strokeLinecap="round" strokeLinejoin="round" />
             ))}
           </svg>
@@ -916,15 +940,15 @@ const MsiBracket = ({ rounds: roundsIn, totalRows, connectors: connData, cardPre
                 const card = (
                   <div data-card={`${ri}-${mi}`} {...(cardPrefix && { 'data-xcard': `${cardPrefix}${ri}-${mi}` })}
                     style={groupGap ? { marginTop: isGroupStart ? 0 : 8 } : undefined}
-                    className="rounded-xl bg-white/5 border border-white/10 overflow-hidden">
+                    className="relative rounded-lg bg-[#232733] border border-white/[0.14] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_8px_20px_-12px_rgba(0,0,0,0.8)]">
                     {!groupGap && (m.title || m.time) && (
-                      <div data-title="" className="px-2.5 py-1.5 bg-white/10 text-[11px] font-black text-white/70 flex items-center gap-2">
+                      <div data-title="" className="px-2.5 py-1.5 bg-white/[0.03] border-b border-white/[0.06] text-[10px] font-bold tracking-[0.06em] text-white/55 flex items-center gap-2">
                         <span>{m.title}</span>
                         {m.time && <span className="ml-auto text-white/40 font-semibold">{m.time}</span>}
                       </div>
                     )}
                     <MsiSlot s={m.a} predPct={pred?.pA} onTeamClick={onTeamClick} teamOverride={teamOverride} />
-                    <div className="relative h-px bg-white/10"><MatchButton a={m.a} b={m.b} /></div>
+                    <div className="h-px bg-white/10"><MatchButton a={m.a} b={m.b} /></div>
                     <MsiSlot s={m.b} predPct={pred?.pB} onTeamClick={onTeamClick} teamOverride={teamOverride} />
                   </div>
                 );
@@ -959,10 +983,10 @@ const MsiBracket = ({ rounds: roundsIn, totalRows, connectors: connData, cardPre
                   <div
                     data-card={`${ri}-${mi}`}
                     {...(cardPrefix && { 'data-xcard': `${cardPrefix}${ri}-${mi}` })}
-                    className="rounded-xl bg-white/5 border border-white/10 overflow-hidden"
+                    className="relative rounded-lg bg-[#232733] border border-white/[0.14] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_8px_20px_-12px_rgba(0,0,0,0.8)]"
                     style={{ position: 'absolute', top: cardTop, left: 0, right: 0 }}>
                     <MsiSlot s={m.a} predPct={pred?.pA} onTeamClick={onTeamClick} teamOverride={teamOverride} />
-                    <div className="relative h-px bg-white/10"><MatchButton a={m.a} b={m.b} /></div>
+                    <div className="h-px bg-white/10"><MatchButton a={m.a} b={m.b} /></div>
                     <MsiSlot s={m.b} predPct={pred?.pB} onTeamClick={onTeamClick} teamOverride={teamOverride} />
                   </div>
                 </React.Fragment>
@@ -1059,13 +1083,13 @@ const BracketGroup = ({ sections, crossConnectors, onTeamClick, teamOverride }) 
         {crossPaths.length > 0 && (
           <svg style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
             {crossPaths.map((d, i) => (
-              <path key={i} d={d} stroke="rgba(255,255,255,0.2)" strokeWidth={1.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              <path key={i} d={d} stroke="rgba(255,255,255,0.14)" strokeWidth={1.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
             ))}
           </svg>
         )}
         {sections.map((sec, si) => (
           <div key={si}>
-            {sec.name && <p className="text-xs font-black text-white/55 mb-3 pb-2 border-b border-white/10">{sec.name}</p>}
+            {sec.name && <p className="text-left text-[11px] font-bold tracking-[0.06em] text-white/45 mb-3 pb-2 border-b border-white/[0.06]">{sec.name}</p>}
             <MsiBracket rounds={sec.rounds} totalRows={sec.totalRows} connectors={sec.connectors} cardPrefix={`s${si}-`} wrapScroll={false} onTeamClick={onTeamClick} teamOverride={teamOverride} />
           </div>
         ))}
@@ -1078,7 +1102,7 @@ const BracketGroup = ({ sections, crossConnectors, onTeamClick, teamOverride }) 
 // cols 가 주어지면 그 컬럼만 표시(단계별 뷰), 없으면 데이터 유무로 자동 판단
 const StandingsTable = ({ rows, color, hasDiff, cols, onTeamClick, teamOverride, elimSet }) => {
   const minimal = !!cols?.minimal; // 최종 순위 등: 순위 + 팀 로고/이름만 (승-패·득실차·확률 숨김)
-  const showDiff = minimal ? false : (cols ? !!cols.diff : hasDiff);
+  const showDiff = !minimal && (cols?.diff ?? true); // 라운드로빈 순위표는 항상 득실차 표시
   const hasPiPlus = minimal ? false : (cols ? !!cols.piPlus : rows.some((r) => r.prob?.piPlus != null));
   const hasAdvance = minimal ? false : (cols ? !!cols.advance : rows.some((r) => r.prob));
   const hasChamp = minimal ? false : (cols ? !!cols.champ : rows.some((r) => r.prob));
@@ -1102,9 +1126,9 @@ const StandingsTable = ({ rows, color, hasDiff, cols, onTeamClick, teamOverride,
   );
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm border-collapse">
+      <table className="w-full text-sm border-collapse tabular-nums">
         <thead>
-          <tr className="text-white/40 text-xs border-b border-white/10">
+          <tr className="text-white/35 text-[11px] tracking-[0.04em] border-b border-white/[0.08]">
             <th className="text-center font-bold py-2 px-2 w-10">#</th>
             <th className="text-left font-bold py-2 pr-2">팀</th>
             {!minimal && <th className="text-center font-bold py-2 px-2">승-패</th>}
@@ -1125,7 +1149,7 @@ const StandingsTable = ({ rows, color, hasDiff, cols, onTeamClick, teamOverride,
             return (
               <tr
                 key={t.short && t.short !== "TBD" ? t.short : `pending-${ri}`}
-                className={`border-b border-white/5 transition-colors ${pending ? 'opacity-60' : clickable ? 'cursor-pointer hover:bg-white/5' : ''}`}
+                className={`border-b border-white/[0.04] transition-colors ${pending ? 'opacity-60' : clickable ? 'cursor-pointer hover:bg-white/5' : ''}`}
                 onClick={() => clickable && onTeamClick(t.short)}
               >
                 <td className="py-2 px-2 text-white/40 font-mono">
@@ -2027,7 +2051,7 @@ const SimulationView = ({ comp, sub, stage, finished: finishedProp, onTeamClick 
               <span className="text-[10px] font-bold text-white/40 uppercase tracking-wider px-0.5 mb-1 flex items-baseline gap-1.5">
                 <span>{m.id}</span><span className="ml-auto text-white/30 normal-case font-normal">{[[m.day?.replace(/^(\d+)-(\d+)$/, (_, mo, d) => `${+mo}/${+d}`), m.time].filter(Boolean).join(' '), m.format].filter(Boolean).join(' · ')}</span>
               </span>
-              <div className="rounded-xl bg-white/5 border border-white/10 overflow-hidden">
+              <div className="relative rounded-lg bg-[#232733] border border-white/[0.14] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_8px_20px_-12px_rgba(0,0,0,0.8)]">
                 {slot(m.a, m.scoreA, aWin, pA)}
                 <div className="h-px bg-white/10" />
                 {slot(m.b, m.scoreB, bWin, pB)}
@@ -2081,15 +2105,15 @@ const SimulationView = ({ comp, sub, stage, finished: finishedProp, onTeamClick 
                     <span className="text-xs text-white/40">싱글 라운드로빈 · Bo1 · 상위 2팀 4강 진출</span>
                   </div>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm border-collapse">
-                      <thead><tr className="text-white/40 text-xs border-b border-white/10">
+                    <table className="w-full text-sm border-collapse tabular-nums">
+                      <thead><tr className="text-white/35 text-[11px] tracking-[0.04em] border-b border-white/[0.08]">
                         <th className="text-center font-bold py-2 px-2 w-10">#</th>
                         <th className="text-left font-bold py-2 pr-2">국가</th>
                         <th className="text-center font-bold py-2 px-2">승-패</th>
                       </tr></thead>
                       <tbody>
                         {rows.length ? rows.map((r, i) => (
-                          <tr key={r.code} className="border-b border-white/5">
+                          <tr key={r.code} className="border-b border-white/[0.04]">
                             <td className="py-2 px-2 text-center text-white/50 font-mono">{i + 1}</td>
                             <td className="py-2 pr-2 font-bold text-white/90"><span className="flex items-center gap-2">{flagOf(r.code, 20, 15)}{nameOf(r.code)}</span></td>
                             <td className="py-2 px-2 text-center font-mono">{r.w}-{r.l}</td>
@@ -2208,9 +2232,9 @@ const SimulationView = ({ comp, sub, stage, finished: finishedProp, onTeamClick 
           </div>
           {official?.points?.length > 0 ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
+              <table className="w-full text-sm border-collapse tabular-nums">
                 <thead>
-                  <tr className="text-white/40 text-xs border-b border-white/10">
+                  <tr className="text-white/35 text-[11px] tracking-[0.04em] border-b border-white/[0.08]">
                     <th className="text-center font-bold py-2 px-2 w-10">#</th>
                     <th className="text-left font-bold py-2 pr-2">팀</th>
                     {official.points[0]?.split1 != null && <th className="text-center font-bold py-2 px-2">Split 1</th>}
@@ -2221,7 +2245,7 @@ const SimulationView = ({ comp, sub, stage, finished: finishedProp, onTeamClick 
                 </thead>
                 <tbody>
                   {official.points.map((p, i) => (
-                    <tr key={p.team} className="border-b border-white/5 cursor-pointer hover:bg-white/5 transition-colors" onClick={() => onTeamClick?.(p.team)}>
+                    <tr key={p.team} className="border-b border-white/[0.04] cursor-pointer hover:bg-white/5 transition-colors" onClick={() => onTeamClick?.(p.team)}>
                       <td className="py-2 px-2 text-center text-white/40 font-mono">{i + 1}</td>
                       <td className="py-2 pr-2">
                         <div className="flex items-center gap-2 min-w-0">
@@ -2334,8 +2358,8 @@ const SimulationView = ({ comp, sub, stage, finished: finishedProp, onTeamClick 
                 <span className="text-xs text-white/40">싱글 라운드로빈 · 상위 4팀 결선 진출</span>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
-                  <thead><tr className="text-white/40 text-xs border-b border-white/10">
+                <table className="w-full text-sm border-collapse tabular-nums">
+                  <thead><tr className="text-white/35 text-[11px] tracking-[0.04em] border-b border-white/[0.08]">
                     <th className="text-center font-bold py-2 px-2 w-10">#</th>
                     <th className="text-left font-bold py-2 pr-2">팀</th>
                     <th className="text-center font-bold py-2 px-2">승-패</th>
@@ -2343,7 +2367,7 @@ const SimulationView = ({ comp, sub, stage, finished: finishedProp, onTeamClick 
                   </tr></thead>
                   <tbody>
                     {rows.map((r, i) => (
-                      <tr key={r.code} className="border-b border-white/5"
+                      <tr key={r.code} className="border-b border-white/[0.04]"
                           style={{ cursor: knownTeam(r.code) ? 'pointer' : undefined }}
                           onClick={knownTeam(r.code) ? () => onTeamClick(r.code) : undefined}>
                         <td className="py-2 px-2 text-center text-white/50 font-mono">{i + 1}</td>
@@ -2528,6 +2552,24 @@ const pastBracketStages = (d) => {
   }
   return out;
 };
+// 스테이지별 대진({stage:{bracket}}) → PastSplitView 데이터({brackets, finalStandings}).
+//   최종 순위 = 마지막 경기 시점이 늦을수록 상위(같은 시점 탈락은 공동 순위), 마지막 경기 승자가 우승.
+const stagesToPastData = (stages, name) => {
+  if (!stages) return null;
+  const last = {}; let final = null;
+  Object.values(stages).forEach((st, si) => (st.bracket?.sections || []).forEach((sec) => sec.rounds.forEach((r, ri) => r.matches.forEach((m) => {
+    if (!m.a?.short || !m.b?.short || m.a.score == null) return;
+    const key = si * 100 + ri;
+    for (const t of [m.a.short, m.b.short]) last[t] = Math.max(last[t] ?? -1, key);
+    if (!final || key >= final.key) final = { key, win: m.a.score > m.b.score ? m.a.short : m.b.short };
+  }))));
+  const order = Object.keys(last).sort((x, y) => (y === final?.win) - (x === final?.win) || last[y] - last[x]);
+  const finalStandings = order.map((t, i) => ({
+    rank: i && t !== final?.win && last[order[i - 1]] === last[t] && order[i - 1] !== final?.win ? null : i + 1, team: t, ...(t === final?.win ? { note: '우승' } : {}),
+  }));
+  finalStandings.forEach((r, i) => { if (r.rank == null) r.rank = finalStandings[i - 1].rank; });
+  return { name, brackets: Object.entries(stages).map(([label, st]) => ({ slug: label, name: label, label, bracket: st.bracket })), finalStandings };
+};
 // 과거 스플릿의 스테이지 탭 목록(정규/그룹 → 각 대진 → 최종 순위)
 // 완료된 스플릿의 단계 목록 — 데이터 객체({rows,brackets,finalStandings})에서 산출.
 const pastSplitStagesFromData = (d) => {
@@ -2646,8 +2688,8 @@ const PastSplitView = ({ comp, data, stage, onTeamClick, teamOverride: teamOverr
             <span className="text-xs text-white/40">싱글 라운드로빈 · 상위 4팀 퀄리피케이션 진출</span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm border-collapse">
-              <thead><tr className="text-white/40 text-xs border-b border-white/10">
+            <table className="w-full text-sm border-collapse tabular-nums">
+              <thead><tr className="text-white/35 text-[11px] tracking-[0.04em] border-b border-white/[0.08]">
                 <th className="text-center font-bold py-2 px-2 w-10">#</th>
                 <th className="text-left font-bold py-2 pr-2">팀</th>
                 <th className="text-center font-bold py-2 px-2">승-패</th>
@@ -2655,7 +2697,7 @@ const PastSplitView = ({ comp, data, stage, onTeamClick, teamOverride: teamOverr
               </tr></thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={r.code} className="border-b border-white/5"
+                  <tr key={r.code} className="border-b border-white/[0.04]"
                     style={{ cursor: knownTeam(r.code) ? 'pointer' : undefined, backgroundColor: i < 4 ? 'rgba(96,165,250,0.08)' : undefined }}
                     onClick={(knownTeam(r.code) && onTeamClick) ? () => onTeamClick(r.code) : undefined}>
                     <td className="py-2 px-2 text-center text-white/50 font-mono">{i + 1}</td>
@@ -2728,8 +2770,8 @@ const PastSplitView = ({ comp, data, stage, onTeamClick, teamOverride: teamOverr
         <div key={gk} className="flex flex-col gap-2">
           <h3 className="text-sm font-black text-[#E8C77E] uppercase tracking-wider">{gk}조</h3>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm border-collapse">
-              <thead><tr className="text-white/40 text-xs border-b border-white/10">
+            <table className="w-full text-sm border-collapse tabular-nums">
+              <thead><tr className="text-white/35 text-[11px] tracking-[0.04em] border-b border-white/[0.08]">
                 <th className="text-center font-bold py-2 px-2 w-9">#</th>
                 <th className="text-left font-bold py-2 pr-2">팀</th>
                 <th className="text-center font-bold py-2 px-2 w-9">승</th>
@@ -2738,7 +2780,7 @@ const PastSplitView = ({ comp, data, stage, onTeamClick, teamOverride: teamOverr
               </tr></thead>
               <tbody>
                 {list.map((r, i) => (
-                  <tr key={r.code} className="border-b border-white/5"
+                  <tr key={r.code} className="border-b border-white/[0.04]"
                     style={{ cursor: knownTeam(r.code) ? 'pointer' : undefined, backgroundColor: i === 0 ? 'rgba(96,165,250,0.12)' : i === 1 ? 'rgba(74,222,128,0.10)' : undefined }}
                     onClick={click(r.code)}>
                     <td className="py-2 px-2 text-center text-white/50 font-mono">{i + 1}</td>
@@ -2778,8 +2820,8 @@ const PastSplitView = ({ comp, data, stage, onTeamClick, teamOverride: teamOverr
               <span className="text-xs text-white/40">각 조 2위 3팀 싱글 라운드로빈 · 1위 결선 진출</span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead><tr className="text-white/40 text-xs border-b border-white/10">
+              <table className="w-full text-sm border-collapse tabular-nums">
+                <thead><tr className="text-white/35 text-[11px] tracking-[0.04em] border-b border-white/[0.08]">
                   <th className="text-center font-bold py-2 px-2 w-9">#</th>
                   <th className="text-left font-bold py-2 pr-2">팀</th>
                   <th className="text-center font-bold py-2 px-2 w-9">승</th>
@@ -2791,7 +2833,7 @@ const PastSplitView = ({ comp, data, stage, onTeamClick, teamOverride: teamOverr
                   {data.lcq.map((r, i) => {
                     const gd = (r.gw || 0) - (r.gl || 0);
                     return (
-                      <tr key={r.code} className="border-b border-white/5"
+                      <tr key={r.code} className="border-b border-white/[0.04]"
                         style={{ cursor: knownTeam(r.code) ? 'pointer' : undefined, backgroundColor: i === 0 ? 'rgba(96,165,250,0.12)' : undefined }}
                         onClick={click(r.code)}>
                         <td className="py-2 px-2 text-center text-white/50 font-mono">{i + 1}</td>
@@ -2872,8 +2914,8 @@ const PastSplitView = ({ comp, data, stage, onTeamClick, teamOverride: teamOverr
             <section key={ph.label} className="flex flex-col gap-4">
               <h3 className="text-sm font-black text-[#E8C77E] uppercase tracking-wider">{ph.label}</h3>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
-                  <thead><tr className="text-white/40 text-xs border-b border-white/10">
+                <table className="w-full text-sm border-collapse tabular-nums">
+                  <thead><tr className="text-white/35 text-[11px] tracking-[0.04em] border-b border-white/[0.08]">
                     <th className="text-center font-bold py-2 px-2 w-9">#</th>
                     <th className="text-left font-bold py-2 pr-2">팀</th>
                     <th className="text-center font-bold py-2 px-2">승-패</th>
@@ -2884,7 +2926,7 @@ const PastSplitView = ({ comp, data, stage, onTeamClick, teamOverride: teamOverr
                     {ph.rows.map((r) => {
                       const gd = (r.gw || 0) - (r.gl || 0);
                       return (
-                        <tr key={r.team} className="border-b border-white/5"
+                        <tr key={r.team} className="border-b border-white/[0.04]"
                           style={{ cursor: knownTeam(r.team) ? 'pointer' : undefined }}
                           onClick={(knownTeam(r.team) && onTeamClick) ? () => onTeamClick(r.team) : undefined}>
                           <td className="py-2 px-2 text-center text-white/50 font-mono">{r.rank}</td>
@@ -2930,7 +2972,7 @@ const PastSplitView = ({ comp, data, stage, onTeamClick, teamOverride: teamOverr
           <summary className="cursor-pointer px-4 py-3 text-sm font-black text-[#E8C77E]">경기 일정 ({data.schedule.length}경기 · KST)</summary>
           <div className="px-4 pb-4 max-w-md mx-auto">
             {data.schedule.map((m, i) => (
-              <div key={i} className="flex items-center gap-2 py-1.5 border-b border-white/5 text-xs">
+              <div key={i} className="flex items-center gap-2 py-1.5 border-b border-white/[0.04] text-xs">
                 <span className="w-20 text-white/40 shrink-0">{m.day !== data.schedule[i - 1]?.day ? m.day : ''}</span>
                 <span className="w-10 font-mono text-white/40">{m.time}</span>
                 <span className="flex-1 text-right font-bold text-white/85">{m.a}</span>
@@ -3206,7 +3248,7 @@ const m27 = (title, a, b, startRow) => ({ title, a: tbd27(a), b: tbd27(b), start
 // 영상 예시 권역 팀(나머지 팀 권역은 추후 확정)
 const LPL27_HOME = { 베이징: 'JDG', 상하이: 'IG', 쑤저우: 'LNG', 시안: 'WE' };
 const LPL27_CUP = {
-  name: '리그컵 · LPL 팀 + 도시영웅쟁패전 진출팀 · 4개 권역 그룹(베이징·상하이·쑤저우·시안) 홈 경기장 조별 풀리그, 조 1·2위 진출 → 8강 권역 교차 홈·어웨이 → 4강부터 더블 엘리 · 권역 예시 베이징 JDG·상하이 IG·쑤저우 LNG·시안 WE(나머지 팀 권역 추후 확정)', upcoming: true,
+  name: '리그컵 · LPL 팀 + 도시영웅쟁패전 진출팀 · 4개 권역 그룹(베이징·상하이·쑤저우·시안) 홈 경기장 조별 풀리그, 조 1·2위 진출 → 8강 권역 교차 홈·어웨이 → 4강부터 더블 엘리', upcoming: true,
   regLabel: '그룹 스테이지', parallelGroups: true,
   // 경기 전 → 전원 공동 1위(0-0). shortcut: 참가 16팀(조당 4팀) 가정, 조 편성 발표 시 실제 팀으로 교체
   rows: ['베이징', '상하이', '쑤저우', '시안'].flatMap((g) => [LPL27_HOME[g], 'TBD', 'TBD', 'TBD'].map((team) => ({ rank: 1, team, w: 0, l: 0, group: `${g} 그룹` }))),
@@ -3223,7 +3265,7 @@ const LPL27_CUP = {
 // 정규시즌 → 1·2위 등봉조 · 3·4위 풍기조 · 5·6위 기사조 순위결정전(落位赛) → 플레이오프 (fmkorea 글 이미지 기준)
 // 스프링 조: 베이징·상하이 / 쑤저우·시안, 서머는 조 재편성: 베이징·쑤저우 / 상하이·시안 (LPL 공식 영상)
 const lpl27League = (season, relegation, groups = relegation ? ['베이징·상하이 조', '쑤저우·시안 조'] : ['베이징·쑤저우 조', '상하이·시안 조']) => ({
-  name: `${season} · 권역을 2개 조(${groups.join(' / ')})로 묶어 조별 싱글 라운드로빈 → 등봉조·풍기조·기사조 순위결정전 → 더블 엘리 플레이오프${relegation ? ' · 결승 진출 2팀 MSI(스페인 발렌시아) · 나머지 10팀 순위대로 배정 · 두 조 최하위는 열반조(附加赛) 잔류전' : ' · 두 조 최하위 직행 탈락'} · 리그컵과 같은 팀·권역`, upcoming: true,
+  name: `${season} · 권역을 2개 조(${groups.join(' / ')})로 묶어 조별 싱글 라운드로빈 → 등봉조·풍기조·기사조 순위결정전 → 더블 엘리 플레이오프${relegation ? ' · 결승 진출 2팀 MSI 진출 · 나머지 10팀 순위대로 배정 · 두 조 최하위는 열반조(附加赛) 잔류전' : ' · 두 조 최하위 직행 탈락'} · 리그컵과 같은 팀·권역`, upcoming: true,
   regLabel: '정규시즌', parallelGroups: true,
   // 경기 전 → 전원 공동 1위(0-0). shortcut: 조당 8팀 가정, 팀 확정 시 교체
   rows: groups.flatMap((g) => [...Object.entries(LPL27_HOME).filter(([c]) => g.includes(c)).map(([, t]) => t), ...Array(6).fill('TBD')].map((team) => ({ rank: 1, team, w: 0, l: 0, group: g }))),
@@ -3353,12 +3395,46 @@ const LEC27_WINTER = `2027-01-15 16:00 VIT GX|2027-01-15 18:15 MKOI KC|2027-01-1
   .sort((x, y) => x.at - y.at);
 console.assert(LEC27_WINTER.length === 45, 'LEC 2027 윈터 45경기');
 // lolPastEditions(API 생성)의 2027 LEC는 빈 틀이 '종료'로 잡혀 덮어씀
+// 플레이오프: Leaguepedia 형식(1~4위 승자조, 5·6위 패자조 시작, 전 경기 Bo5)
+// shortcut: 승자조 1R 짝(1v4·2v3)과 패자조 배정은 미발표라 시드순 가정 — 발표되면 교체
+const LEC27_PO = { totalRows: 6, rounds: [
+  { title: '승자조 1R', matches: [m27('M1 승자조 1R', '1위', '4위', 0), m27('M2 승자조 1R', '2위', '3위', 2)] },
+  { title: '', matches: [m27('M3 승자조 결승', 'M1 승자', 'M2 승자', 1), m27('M4 패자조 1R', '5위', 'M2 패자', 3), m27('M5 패자조 1R', '6위', 'M1 패자', 5)] },
+  { title: '', matches: [m27('M6 패자조 2R', 'M4 승자', 'M5 승자', 4)] },
+  { title: '', matches: [m27('M7 패자조 결승', 'M3 패자', 'M6 승자', 3)] },
+  { title: '', matches: [m27('결승', 'M3 승자', 'M7 승자', 2)] },
+], connectors: [[0, 0, 'mid', 1, 0, 'a'], [0, 1, 'mid', 1, 0, 'b'], [1, 1, 'mid', 2, 0, 'a'], [1, 2, 'mid', 2, 0, 'b'], [2, 0, 'mid', 3, 0, 'b'], [1, 0, 'mid', 4, 0, 'a'], [3, 0, 'mid', 4, 0, 'b']] };
+const LEC27_TEAMS = ['FNC', 'G2', 'GX', 'KC', 'MKOI', 'NAVI', 'SHFT', 'SK', 'TH', 'VIT'].map((team) => ({ rank: 1, team, w: 0, l: 0, gw: 0, gl: 0 }));
 (PAST_STANDINGS['2027'] ??= {}).lec = {
-  Winter: { name: '윈터 · 10팀 싱글 라운드로빈(전 경기 Bo3, 1/16~2/22 KST) → 상위 6팀 더블 엘리 플레이오프(전 경기 Bo5, 2/27~) · 결승 3/14 · 베를린 Riot Games Arena', upcoming: true,
-    regLabel: '정규시즌', rows: ['FNC', 'G2', 'GX', 'KC', 'MKOI', 'NAVI', 'SHFT', 'SK', 'TH', 'VIT'].map((team) => ({ rank: 1, team, w: 0, l: 0 })),
-    brackets: [], schedule: LEC27_WINTER },
+  Winter: { name: '윈터 · 10팀 싱글 라운드로빈(Bo3) → 상위 6팀 더블 엘리미네이션 플레이오프(1~4위 승자조·5·6위 패자조 시작, Bo5)', upcoming: true,
+    regLabel: '정규시즌', rows: LEC27_TEAMS, schedule: LEC27_WINTER, brackets: [{ label: '플레이오프', bracket: LEC27_PO }] },
+  // shortcut: 스프링·서머 형식 미발표 — 발표되면 형식·대진 추가
+  Spring: { name: '스프링 · 형식 미발표', upcoming: true, regLabel: '정규시즌', rows: LEC27_TEAMS, brackets: [] },
+  Summer: { name: '서머 · 형식 미발표', upcoming: true, regLabel: '정규시즌', rows: LEC27_TEAMS, brackets: [] },
 };
-PAST_SUBTABS['2027'].lec = ['Winter'];
+PAST_SUBTABS['2027'].lec = ['Winter', 'Spring', 'Summer'];
+// 2027 CBLOL 컵 — 8팀 싱글 라운드로빈(Bo1) → 플레이-인. 일정: Leaguepedia MatchSchedule(UTC→KST)
+// 플레이-인·플레이오프: Leaguepedia 형식. shortcut: 승자조 1R 짝(3위v6시드·4위v5시드)·2R 배정과 패자조 구성은 미발표라 가정 — 발표되면 교체
+const CBLOL27_PI = { totalRows: 4, rounds: [
+  { title: '플레이-인 (Bo3)', matches: [m27('5시드 결정전', '5위', '6위', 0), m27('1R', '7위', '8위', 2)] },
+  { title: '', matches: [m27('라스트 찬스 (Bo5)', '5시드 결정전 패자', '1R 승자', 1)] },
+], connectors: [[0, 0, 'mid', 1, 0, 'a'], [0, 1, 'mid', 1, 0, 'b']] };
+const CBLOL27_PO = { totalRows: 6, rounds: [
+  { title: '승자조 1R (Bo3)', matches: [m27('A', '3위', '6시드', 0), m27('B', '4위', '5시드', 2)] },
+  { title: '승자조 2R (Bo3)', matches: [m27('C', '1위', 'B 승자', 0), m27('D', '2위', 'A 승자', 2), m27('E 패자조 1R', 'A 패자', 'B 패자', 4)] },
+  { title: '', matches: [m27('F 승자조 결승', 'C 승자', 'D 승자', 1), m27('G 패자조 1R', 'C 패자', 'D 패자', 3)] },
+  { title: '', matches: [m27('H 패자조 2R', 'E 승자', 'G 승자', 4)] },
+  { title: '', matches: [m27('I 패자조 결승', 'F 패자', 'H 승자', 3)] },
+  { title: '', matches: [m27('결승', 'F 승자', 'I 승자', 2)] },
+], connectors: [[0, 0, 'mid', 1, 1, 'b'], [0, 1, 'mid', 1, 0, 'b'], [1, 0, 'mid', 2, 0, 'a'], [1, 1, 'mid', 2, 0, 'b'], [1, 2, 'mid', 3, 0, 'a'], [2, 1, 'mid', 3, 0, 'b'], [3, 0, 'mid', 4, 0, 'b'], [2, 0, 'mid', 5, 0, 'a'], [4, 0, 'mid', 5, 0, 'b']] };
+const CBLOL27_CUP = `2027-01-23 16:00 LOS FUR|2027-01-23 17:00 KBM PAIN|2027-01-23 18:00 FX KEYD|2027-01-23 19:00 LOUD PAIN|2027-01-23 20:00 RED KEYD|2027-01-24 16:00 FUR LOUD|2027-01-24 17:00 PAIN FX|2027-01-24 18:00 LOUD RED|2027-01-24 19:00 KEYD LOS|2027-01-24 20:00 FX KBM|2027-01-30 16:00 PAIN KEYD|2027-01-30 17:00 RED FUR|2027-01-30 18:00 KBM LOUD|2027-01-30 19:00 LOS RED|2027-01-30 20:00 FUR FX|2027-01-31 16:00 RED KBM|2027-01-31 17:00 KEYD FUR|2027-01-31 18:00 KBM LOS|2027-01-31 19:00 LOUD FX|2027-01-31 20:00 LOS PAIN|2027-02-06 16:00 KEYD LOUD|2027-02-06 17:00 FX LOS|2027-02-06 18:00 PAIN RED|2027-02-06 19:00 FUR KBM|2027-02-07 16:00 RED FX|2027-02-07 17:00 LOUD LOS|2027-02-07 18:00 PAIN FUR|2027-02-07 19:00 KBM KEYD`
+  .split('|').map((x) => { const [d, t, a, b] = x.split(' '); const k = new Date(`${d}T${t}:00Z`); k.setUTCHours(k.getUTCHours() + 9); return { at: +k, day: `${k.getUTCMonth() + 1}/${k.getUTCDate()} (${'일월화수목금토'[k.getUTCDay()]})`, time: k.toISOString().slice(11, 16), a, b }; });
+console.assert(CBLOL27_CUP.length === 28, 'CBLOL 2027 컵 28경기');
+PAST_STANDINGS['2027'].cblol = {
+  Cup: { name: '컵 · 8팀 싱글 라운드로빈(Bo1) → 5~8위 플레이-인(Bo3·Bo5) → 6팀 더블 엘리미네이션 플레이오프(상위 2팀 승자조 2R 시작, 승자조 1·2R Bo3, 나머지 Bo5)', upcoming: true, regLabel: '정규시즌',
+    rows: ['FX', 'FUR', 'KBM', 'KEYD', 'LOS', 'LOUD', 'PAIN', 'RED'].map((team) => ({ rank: 1, team, w: 0, l: 0, gw: 0, gl: 0 })), schedule: CBLOL27_CUP, brackets: [{ label: '플레이-인', bracket: CBLOL27_PI }, { label: '플레이오프', bracket: CBLOL27_PO }] },
+};
+PAST_SUBTABS['2027'].cblol = ['Cup'];
 // 과거 연도의 리그 서브탭 목록(없으면 단일 대회).
 // 대회 선택형(예: 2024 LCP=PCS/VCS)은 이벤트별 서브탭 목록({ev:[...]}) → 선택된 이벤트 기준.
 const pastSubTabs = (key, year, ev) => {
@@ -3434,6 +3510,8 @@ const REGIONS_BY_SCORE = [...gpr.regions].sort((a, b) => b.score - a.score);
 const REGION_RANK = Object.fromEntries(REGIONS_BY_SCORE.map((r, i) => [r.key.toLowerCase(), i]));
 // 국내리그 탭만 지역 점수 순으로, 국제대회 탭은 제자리
 const sortLeagues = (cs) => { const lg = cs.filter((c) => c.key in REGION_RANK).sort((x, y) => REGION_RANK[x.key] - REGION_RANK[y.key]); let i = 0; return cs.map((c) => (c.key in REGION_RANK ? lg[i++] : c)); };
+
+const msiPastData = stagesToPastData(officialStandings.standings.msi, String(CURRENT_YEAR));
 
 const PredictionPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -3779,8 +3857,8 @@ const PredictionPage = () => {
     ov.XEN = { ...(ov.XEN || {}), tag: 'XS' };
     // PROP: 약칭 PO.
     ov.PROP = { ...(ov.PROP || {}), tag: 'PO' };
-    // SSW: 2013 이하는 Samsung Galaxy Ozone(SSO).
-    if (activeYear <= 2013) ov.SSW = { tag: 'SSO', name: 'Samsung Galaxy Ozone', logo: samsungOzoneLogo };
+    // SSW: 2013 이하는 Samsung Galaxy Ozone(SSO). 단 2013 Winter(2013-11 개막)는 이미 Samsung Galaxy White.
+    if (activeYear < 2013 || (activeYear === 2013 && activeSub !== 'Winter')) ov.SSW = { tag: 'SSO', name: 'Samsung Galaxy Ozone', logo: samsungOzoneLogo };
     // AWAR: 약칭 AWA.
     ov.AWAR = { ...(ov.AWAR || {}), tag: 'AWA' };
     // DARK: 약칭 Dark.
@@ -3868,9 +3946,10 @@ const PredictionPage = () => {
   })();
 
   // 단계(스테이지) 목록 — 과거 연도는 pastData 기반, 현재 연도는 기존 로직.
-  const isPastComp = comp && comp.key === 'fst' && isCurrentYear; // 현재연도 FST(서브탭 없는 종료 대회)
+  // 현재연도 종료 대회(서브탭 없음) — FST, 종료된 MSI는 과거 대회와 같은 템플릿(PastSplitView)
+  const isPastComp = comp && isCurrentYear && (comp.key === 'fst' || (comp.key === 'msi' && comp.status === 'finished'));
   const isPastSplit = comp && isCurrentYear && (PAST_SPLIT_SUBS.has(`${comp.key}|${activeSub}`) || isPastComp);
-  const curSplitData = isPastSplit ? (isPastComp ? officialStandings.standings[comp.key] : officialStandings.standings[comp.key]?.[activeSub]) : null;
+  const curSplitData = isPastSplit ? (isPastComp ? (comp.key === 'msi' ? msiPastData : officialStandings.standings[comp.key]) : officialStandings.standings[comp.key]?.[activeSub]) : null;
   const stageListRaw = comp
     ? (pastFull ? (comp.key === 'ewc' ? (Object.keys(pastData?.groups || {}).length ? STAGE_TABS.ewc : ['플레이오프']) : pastSplitStagesFromData(pastData))
       : isPastSplit ? pastSplitStagesFromData(curSplitData)
@@ -3949,14 +4028,12 @@ const PredictionPage = () => {
 
   return (
     <MatchYearContext.Provider value={activeYear}>
-    <div className="lol-page min-h-screen bg-gradient-to-br from-[#0a1428] via-[#1e2328] to-[#0a1428] p-4 md:p-6 text-white">
-      <div className="w-full">
-        <div className="flex items-center gap-3 mb-8">
-          <div className="w-11 h-11 bg-[#C8963E] rounded-xl flex items-center justify-center shrink-0">
-            <Target color="white" size={22} />
-          </div>
-          <h1 className="text-3xl md:text-4xl font-black text-white">LoL 대회 진행</h1>
-        </div>
+    <div className="lol-page min-h-screen p-4 md:p-8 text-white" style={{ background: 'radial-gradient(1200px 500px at 15% -10%, rgba(200,150,62,0.10), transparent 60%), radial-gradient(900px 600px at 100% 0%, rgba(10,200,185,0.05), transparent 60%), linear-gradient(180deg, #0b1224 0%, #0a1428 100%)' }}>
+      <div className="w-full max-w-[1600px] mx-auto">
+        <header className="mb-8 md:mb-10 text-left">
+          <p className="text-[11px] font-bold tracking-[0.2em] uppercase text-[#C8963E] mb-2">LoL Esports</p>
+          <h1 className="text-3xl md:text-[44px] leading-[1.1] font-black tracking-[-0.03em] text-white">대회 진행</h1>
+        </header>
 
         {/* 진행 중 경기(LIVE) — 백엔드 경유 30초 갱신, 없으면 숨김 */}
         <LiveMatches logoOf={(c) => logoByShort[c]} onData={(d) => { if (applyLiveScores(officialStandings.standings, d.matches)) setLiveTick((t) => t + 1); }} />
@@ -3990,7 +4067,7 @@ const PredictionPage = () => {
         })()}
 
         {/* 탭 선택 (GPR 순위 + 9개 대회) — 데스크탑 */}
-        <div className="hidden md:flex flex-wrap gap-2 mb-8">
+        <div className="hidden md:flex flex-wrap gap-x-1.5 gap-y-2 mb-8 pb-6 border-b border-white/[0.06]">
           {tabs.map((c) => {
             const active = c.key === activeKey;
             // 탭(일반 대회) 상징색 — 에디션별 색과 별개로 탭에 쓸 색. (예: AG 탭은 #ffb732, 2026 상세는 유지)
@@ -3999,10 +4076,13 @@ const PredictionPage = () => {
               <React.Fragment key={c.key}>
               {/* 데스크탑에서 FST부터 아랫줄로 — 국제 대회(FST~Worlds)를 두 번째 줄에 배치 */}
               {c.key === 'fst' && <div className="hidden md:block basis-full h-0" aria-hidden />}
+              {/* GPR 순위는 리그 줄과 분리해 맨 윗줄에 단독 배치 */}
+              {c.key === comps[0]?.key && <div className="hidden md:block basis-full h-0" aria-hidden />}
+              {(c.key === GPR_TAB.key || c.key === comps[0]?.key || c.key === 'fst') && <span className="self-center w-16 shrink-0 text-[10px] font-bold tracking-[0.15em] uppercase text-white/30">{c.key === 'fst' ? 'Intl' : c.key === GPR_TAB.key ? 'Ranking' : 'League'}</span>}
               <button
                 onClick={() => setActiveKey(c.key)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-black border transition-all ${
-                  active ? '' : 'text-white/60 border-white/15 hover:border-white/40 bg-transparent'
+                className={`flex items-center gap-1.5 px-3.5 h-9 rounded-full text-[13px] font-bold tracking-[-0.01em] border transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8963E] ${
+                  active ? 'shadow-[0_4px_16px_-4px_rgba(0,0,0,0.5)]' : 'text-white/60 border-white/[0.08] bg-white/[0.03] hover:text-white hover:bg-white/[0.07] hover:border-white/20'
                 }`}
                 style={active ? (COMP_GRADIENT[c.key] ? { backgroundImage: COMP_GRADIENT[c.key], backgroundOrigin: 'border-box', backgroundClip: 'border-box', borderColor: 'transparent', color: '#fff' } : { backgroundColor: tabColor, borderColor: tabColor, color: textOn(tabColor) }) : {}}
               >
@@ -4018,7 +4098,7 @@ const PredictionPage = () => {
         </div>
 
         {/* 선택된 탭 카드 */}
-        <div className="rounded-3xl bg-white/5 border border-white/10 p-6 md:p-8">
+        <div className="rounded-2xl bg-white/[0.035] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_24px_48px_-24px_rgba(0,0,0,0.6)] p-5 md:p-8">
           {isGpr ? (
             <>
               <div className="flex items-center gap-3 mb-6">
@@ -4186,16 +4266,16 @@ const PredictionPage = () => {
         </section>
 
         {/* 안내 · 레이팅 출처 (하단) */}
-        <div className="mt-10 pt-6 border-t border-white/10">
+        <div className="mt-12 pt-6 border-t border-white/[0.06] flex flex-col gap-2 text-left">
           <a
             href={sim.source}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-white/40 text-xs hover:text-[#E8C77E] inline-flex items-center gap-1"
+            className="self-start text-white/45 text-xs hover:text-[#E8C77E] inline-flex items-center gap-1 transition-colors"
           >
             레이팅 출처: {rankTpr ? 'TotalDU TPR (TPR 없는 팀은 GPR) · ' : ''}lolesports.com Global Power Rankings <ExternalLink size={11} /> · 갱신 {fmtUpdated((rankTpr ? simTpr : sim).updatedAt)}
           </a>
-          <p className="text-white/30 text-[11px] mt-2">
+          <p className="text-white/25 text-[11px] leading-relaxed max-w-3xl">
             TotalDU은 라이엇 게임즈의 "지식재산 이용 정책"에 따라 라이엇 게임즈 소유의 자산을 이용하여 제작되었습니다. 라이엇 게임즈는 이 프로젝트를 지지하거나 후원하지 않습니다.
           </p>
         </div>
