@@ -24,12 +24,12 @@ const ALIAS = {
   GEN: 'Gen.G', VKS: 'Keyd Stars', KT: 'KT Rolster', JDG: 'JD Gaming', DK: 'Dplus Kia', IG: 'Invictus Gaming', C9: 'Cloud9',
   DCG: 'Deep Cross Gaming', WE: 'Team WE', TLAW: 'Team Liquid', LNG: 'LNG Esports', KRX: 'Kiwoom DRX',
   BRO: 'HANJIN BRION', EDG: 'EDward Gaming', SHG: 'Fukuoka SoftBank HAWKS gaming', RED: 'RED Canids',
-  LOS: 'LØS', LEV: 'Leviatan',
+  LOS: 'LØS', LEV: 'Leviatan', LYON: 'LYON (2024 American Team)',
 };
 
 const gprBase = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'client', 'src', 'data', 'gprTeams.json'), 'utf8')).teams; // 팀 목록·이름·리그만 사용
-// 2027 LPL 신규 참가 예정(공식 발표 전, 시나·Sheep Esports 보도) — TPR 표에만 '예정'으로 노출. 공식 발표·GPR 등록 시 삭제
-const PLANNED = [{ short: 'TE', name: 'Trace Esports', league: 'LPL', planned: true }, { short: 'XLG', name: 'Xi Lai Gaming', league: 'LPL', planned: true }];
+// 2027 LPL 신규 참가 예정(공식 발표 전, 시나·Sheep Esports 보도) — TPR 표·팀 페이지에만 '예정'으로 노출. 공식 발표·GPR 등록 시 삭제
+const PLANNED = [{ short: 'TE', name: 'Trace Esports', league: 'LPL', planned: true, logo: 'https://static.wikia.nocookie.net/lolesports_gamepedia_en/images/6/6c/Trace_Esportslogo_square.png/revision/latest?cb=20261126010519' }, { short: 'XLG', name: 'Xi Lai Gaming', league: 'LPL', planned: true, logo: 'https://static.wikia.nocookie.net/lolesports_gamepedia_en/images/1/13/Xi_Lai_Gaminglogo_square.png/revision/latest?cb=20260701195034' }];
 const gpr = [...gprBase, ...PLANNED.filter((p) => !gprBase.some((t) => t.short === p.short))];
 
 // 시즌별 월즈 종료 GPR (팀 코드 → 점수). 파싱은 fetchGpr.mjs와 같은 RSC 페이로드 방식.
@@ -89,8 +89,8 @@ const inList = (arr) => arr.map((s) => JSON.stringify(s)).join(',');
 
 // 1) 팀명 매핑 검증 — Leaguepedia에 없는 이름이면 "선수 0명"과 구분이 안 되므로 중단
 const lpNames = gpr.map(lpName);
-const teamRows = await cargo({ tables: 'Teams', fields: 'Name', where: `Name IN (${inList(lpNames)})` });
-const known = new Set(teamRows.map((r) => r.Name.toLowerCase()));
+const teamRows = await cargo({ tables: 'Teams', fields: 'Name,OverviewPage', where: `Name IN (${inList(lpNames)}) OR OverviewPage IN (${inList(lpNames)})` });
+const known = new Set(teamRows.flatMap((r) => [r.Name, r.OverviewPage]).map((n) => (n || '').toLowerCase()));
 const unknown = lpNames.filter((n) => !known.has(n.toLowerCase()));
 if (unknown.length) throw new Error(`Leaguepedia에 없는 팀명(ALIAS 보완 필요): ${unknown.join(', ')}`);
 
@@ -128,8 +128,21 @@ async function cargoBatched(params, field, values, size = 25) {
   return out;
 }
 const tenures = await cargoBatched({ tables: 'Tenures', fields: 'Player,Team,DateJoin,DateLeave,ContractEnd,IsCurrent' }, 'Player', pages);
-const joins = await cargoBatched({ tables: 'RosterChanges', fields: 'Player,Team,Date_Sort', where: `Direction="Join" AND Date_Sort > "${REF_DATE}"` }, 'Player', pages);
 const same = (a, b) => (a || '').toLowerCase() === (b || '').toLowerCase();
+const changes = [];
+for (let n = 499; n === 499;) { // 500행 제한 → 499행씩 나눠 받음
+  const rows = await cargo({ tables: 'RosterChanges', fields: 'Player,Team,Direction,Date_Sort', where: `Date_Sort > "${REF_DATE}"`, order_by: 'Date_Sort,Player,Team,Direction', limit: '499', offset: String(changes.length) });
+  changes.push(...rows); n = rows.length;
+}
+const joins = changes.filter((c) => c.Direction === 'Join');
+// 월즈 이후 팀을 떠나 돌아오지 않은 선수(팀 약칭 → 이름) — lolesports 로스터가 늦게 바뀌어 팀 페이지에서 제외할 때 사용. 같은 구단 2군으로 내려간 선수는 제외하지 않음
+const leftOf = (rows, base) => {
+  const org = base.toLowerCase().split(' ')[0];
+  const day = (c) => c['Date Sort'] || c.Date_Sort;
+  const stays = (l) => rows.some((c) => c.Direction === 'Join' && same(c.Player, l.Player) && day(c) >= day(l)
+    && (same(c.Team, base) || (c.Team.toLowerCase().split(' ')[0] === org && !byLp.has(c.Team.toLowerCase()))));
+  return [...new Set(rows.filter((c) => c.Direction === 'Leave' && same(c.Team, base) && !stays(c)).map((c) => c.Player.replace(/ \(.*\)$/, '').toLowerCase()))];
+};
 
 // 2027 시즌 확정 = 월즈 이후 현 팀 입단·재계약 발표(RosterChanges Join) 또는 2027 시즌을 덮는 계약 잔여.
 //   재계약은 Tenures 계약 종료일이 갱신되지 않고 RosterChanges에만 Leave+Join으로 남아 둘 다 본다.
@@ -223,7 +236,7 @@ for (const { t, ps } of drafts) {
   const tpr = known.length ? Math.round(known.reduce((s, p) => s + p.prevGpr * p.weight, 0) / wSum) : null;
   if (tpr == null) continue; // 계약 확정 선수가 없거나 전원 GPR 없음·미출전 → pending
   const roles = ROLES.filter((role) => ps.some((p) => p.role === role)).length;
-  teams.push({ short: t.short, name: t.name, league: t.league, ...(t.planned && { planned: true }), tpr, complete: confirmed.includes(t), ...(ps.some((p) => p.predicted) && { predicted: true }), roles, coverage: `${known.length}/${ps.length}`, players: ps });
+  teams.push({ short: t.short, name: t.name, league: t.league, ...(t.planned && { planned: true, logo: t.logo }), tpr, complete: confirmed.includes(t), ...(ps.some((p) => p.predicted) && { predicted: true }), roles, coverage: `${known.length}/${ps.length}`, players: ps });
 }
 teams.sort((a, b) => (b.tpr ?? -1) - (a.tpr ?? -1));
 
@@ -232,18 +245,25 @@ for (const t of teams) console.assert(!t.complete || t.roles === 5, `TPR 자체�
 const pending = gpr.filter((t) => !teams.some((x) => x.short === t.short)).map((t) => {
   const ps = ROLES.flatMap((role) => roster.get(t.short)?.[role] || []);
   return {
-    short: t.short, league: t.league, ...(t.planned && { planned: true, name: t.name }), filled: ROLES.filter((role) => roster.get(t.short)?.[role]?.length >= 1).length,
+    short: t.short, league: t.league, ...(t.planned && { planned: true, name: t.name, logo: t.logo }), filled: ROLES.filter((role) => roster.get(t.short)?.[role]?.length >= 1).length,
     // 5포지션이 찼어도 2027 발표가 안 난 선수(계약 만료 후 미발표 등)가 있으면 미확정
     ...(filled.includes(t) && { unannounced: ps.filter((p) => !committed(p)).map((p) => p.ID) }),
   };
 });
+
+{
+  const r = (Player, Direction, Team, Date_Sort) => ({ Player, Direction, Team, Date_Sort });
+  const got = leftOf([r('A (x)', 'Leave', 'T1', '1'), r('B', 'Leave', 'T1', '1'), r('B', 'Join', 'T1', '1'), r('C', 'Leave', 'T1', '1'), r('C', 'Join', 'T1 Esports Academy', '2')], 'T1');
+  console.assert(got.join() === 'a', `이탈 자체검사 실패: ${got}`);
+}
+const left = Object.fromEntries(gpr.map((t) => [t.short, leftOf(changes, lpName(t))]).filter(([, l]) => l.length));
 
 fs.writeFileSync(outFile, JSON.stringify({
   generatedAt: new Date().toISOString(),
   source: 'Leaguepedia (lol.fandom.com) Players·Tenures·RosterChanges',
   gprBase: 'lolesports.com/gpr/{연도}/worlds (시즌별 월즈 종료 스냅샷)',
   refDate: REF_DATE,
-  teams, pending,
+  teams, pending, left,
 }, null, 2) + '\n');
 console.log(`TPR: 산출 ${teams.length}팀(로스터 확정 ${teams.filter((t) => t.complete).length}) / 산출 불가 ${pending.length}팀 → lolTpr.json`);
 for (const t of teams) console.log(`${t.league.padEnd(5)} ${t.short.padEnd(5)} TPR ${t.tpr} ${t.complete ? '확정' : `잠정 ${t.roles}/5`} (${t.coverage}) ${t.players.map((p) => `${p.name}←${p.prevYear ?? ''}${p.prevTeam ?? '?'}:${p.prevGpr ?? '-'}×${p.weight}`).join(' ')}`);

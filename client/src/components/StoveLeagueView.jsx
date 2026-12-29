@@ -1,4 +1,5 @@
 // 2027 LCK 스토브리그 — 팀별 예상 주전 로스터(계약 정보 + 커뮤니티 썰 + 정황 종합). 근거 강도 5단계로 표기, 빈칸 없음.
+import AutoContrastLogo from './AutoContrastLogo';
 import React from 'react';
 import RoleIcon from './RoleIcon';
 import stove from '../data/lckStove2027.json';
@@ -6,6 +7,7 @@ import rosters from '../data/lolRosters.json';
 import extraPlayers from '../data/lolExtraPlayers.json';
 import gprTeamsData from '../data/gprTeams.json';
 import standings from '../data/lolStandings.json';
+import { photoFocus } from '../utils/photoFocus';
 
 // 팀 순서 = 2026 LCK 최종 순위
 const rankOf = Object.fromEntries((standings.standings?.lck?.LCK?.finalStandings || []).map((r) => [r.team, r.rank]));
@@ -40,7 +42,7 @@ export default function StoveLeagueView({ logoOf, onTeamClick, onPlayerClick }) 
         {teamsSorted.map((t) => (
           <div key={t.short} className="rounded-xl bg-white/5 border border-white/10 px-2 py-3 sm:px-2.5">
             <button onClick={() => onTeamClick?.(t.short)} className="flex items-center gap-2 mb-2 hover:brightness-125">
-              {logoOf?.(t.short) && <img src={logoOf(t.short)} alt="" className="w-6 h-6 object-contain" />}
+              {logoOf?.(t.short) && <AutoContrastLogo src={logoOf(t.short)} alt="" className="w-6 h-6 object-contain" />}
               <span className="font-black text-white/90 text-sm">{teamName[t.short] || t.short}</span>
             </button>
             <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
@@ -57,7 +59,7 @@ export default function StoveLeagueView({ logoOf, onTeamClick, onPlayerClick }) 
                     {s ? (
                       <>
                         <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden bg-white/5">
-                          {p?.image && <img src={p.image} alt={s.name} className="w-full h-full object-cover object-top" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+                          {p?.image && <img src={p.image} alt={s.name} className="w-full h-full object-cover" style={photoFocus(p.image)} onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
                         </div>
                         <span className="mt-1 text-[11px] sm:text-xs font-black text-white/90 truncate max-w-full">{s.name}</span>
                         <span className="text-[9px] sm:text-[10px] font-bold" style={{ color: b?.color }}>{b?.label}</span>

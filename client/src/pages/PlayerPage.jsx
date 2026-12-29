@@ -5,6 +5,7 @@ import { kespaOnly } from '../utils/kespaOnly';
 import { YearDropdown } from './PredictionPage';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
+import Highlights from '../components/Highlights';
 import RoleIcon, { ROLE_KO } from '../components/RoleIcon';
 import rosters from '../data/lolRosters.json';
 import gprTeamsData from '../data/gprTeams.json';
@@ -19,10 +20,12 @@ import { eraLogo } from '../utils/eraLogos';
 import { eraLogoByName, finalTeamName } from '../utils/teamEra';
 import stove2027 from '../data/lckStove2027.json';
 import tpr from '../data/lolTpr.json';
+import { PLANNED_TEAMS } from '../utils/plannedTeams';
 import champDamage from '../data/lolChampDamage.json';
 import samsungBlueLogo from '../assets/samsung-blue.webp';
 import samsungWhiteLogo from '../assets/samsung-white.webp';
 import samsungOzoneLogo from '../assets/samsung-ozone.webp';
+import { photoFocus } from '../utils/photoFocus';
 
 const gprTeamMap = Object.fromEntries(gprTeamsData.teams.map((t) => [t.short, t]));
 // 같은 구단의 옛 이름은 한 팀으로 취급(예: SK Telecom T1 K·SK Telecom T1 → T1). 2군·아카데미는 별개.
@@ -150,7 +153,7 @@ const careerName = (c) => ERA_CAREER_NAME[c.team]?.(c.nameTo ?? c.to) || c.team;
 const fmtYears = (c) => (c.from === c.to ? String(c.from) : `${c.from}-${c.to}`);
 const pct = (x) => (x == null ? '-' : `${Math.round(x * 100)}%`);
 
-// 2027 계약 확정(basis '계약') 선수 → 팀 약칭 (스토브리그 데이터, LCK만)
+// 2027 계약 확정(basis '계약') 선수 → 팀 약칭 (스토브리그 데이터)
 const CONTRACT_2027 = {};
 // esports ID 없는 계약 선수용 임시 페이지(/player/n-이름) — ID가 생기면 로스터 쪽 링크가 자동으로 실제 ID로 바뀜
 const CONTRACT_INFO = {};
@@ -158,8 +161,12 @@ for (const tm of stove2027.teams || []) for (const [role, v] of Object.entries(t
   CONTRACT_2027[pl.name.toLowerCase()] = tm.short;
   CONTRACT_INFO[pl.name.toLowerCase()] = { name: pl.name, role, note: '' };
 }
-// TPR(전 리그 2027 확정 로스터) 선수도 — 팀은 임시 페이지에서만 사용
-for (const tm of (tpr.teams || []).filter((t) => !t.planned)) for (const pl of tm.players || []) CONTRACT_INFO[pl.name.toLowerCase()] ??= { name: pl.name, role: { Bot: 'bottom', Support: 'support' }[pl.role] || pl.role.toLowerCase(), note: '', short: tm.short };
+// 전 리그 2027 계약 확정 선수(TPR, Leaguepedia 기준) — LCK는 위 스토브리그 데이터 우선. 예측 선수는 제외
+for (const tm of tpr.teams || []) for (const pl of tm.players || []) {
+  const n = pl.name.toLowerCase();
+  CONTRACT_INFO[n] ??= { name: pl.name, role: { Bot: 'bottom', Support: 'support' }[pl.role] || pl.role.toLowerCase(), note: '', short: tm.short };
+  if (!pl.predicted) CONTRACT_2027[n] ??= tm.short;
+}
 // LoL Hall of Legends 헌액 선수(2024 Faker · 2025 Uzi · 2026 Caps)
 const HALL_OF_LEGENDS = new Set(['faker', 'uzi', 'caps']);
 // 선수 ID → { player, teamShort }
@@ -172,12 +179,15 @@ const findPlayer = (id) => {
 };
 
 const Stat = ({ label, value, sub }) => (
-  <div className="p-3 rounded-xl text-center" style={{ backgroundColor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
-    <div className="text-[11px] text-white/40 font-bold mb-1">{label}</div>
-    <div className="font-mono font-black text-white/90 text-base sm:text-lg">{value}</div>
-    {sub && <div className="font-mono text-[11px] text-white/50 mt-0.5">{sub}</div>}
+  <div className="p-3 lg:p-5 rounded-xl text-center lg:text-left bg-[#232733]/80 border border-white/[0.08]">
+    <div className="text-[11px] lg:text-xs text-white/50 font-bold mb-1 lg:mb-2">{label}</div>
+    <div className="tabular-nums font-black text-white/90 text-base sm:text-lg lg:text-3xl">{value}</div>
+    {sub && <div className="tabular-nums text-[11px] text-white/50 mt-0.5 lg:mt-1">{sub}</div>}
   </div>
 );
+
+// ID가 없던 선수(복귀·신규 계약)의 경력은 이름으로 저장돼 있음 → 나중에 lolesports ID가 생겨도(예: Deft) 이어지게 이름으로도 찾음
+const careerOf = (id, name) => playerCareers.players?.[id] || playerCareers.players?.[String(name || '').trim().toLowerCase()] || [];
 
 const PlayerPage = () => {
   const { playerId: rawId } = useParams();
@@ -212,7 +222,7 @@ const PlayerPage = () => {
   const teamLogo = team?.logo || found?.roster?.team?.image;
   const realName = [p.lastName, p.firstName].filter(Boolean).join(' ');
   // Worlds 우승 선수 → 우승 당시 팀의 배경(팀 페이지와 같은 이미지)
-  const career = mergeCareer((playerCareers.players?.[playerId] || []).filter((c) => !NON_LEAGUE_KR(c.team)));
+  const career = mergeCareer((careerOf(playerId, p.name)).filter((c) => !NON_LEAGUE_KR(c.team)));
   // 2027 소속 확정: 같은 팀이면 현재 팀 기간을 2027까지, 다른 팀이면 별도 표시
   const t27 = CONTRACT_2027[String(p.name || '').trim().toLowerCase()] || extra?.short; // 로스터 이름 끝 공백("Cloud ") 있음
   // 잔류 = 2027 팀이 지금 로스터 팀이고 경력 마지막 팀도 같은 구단일 때만. lolesports 로스터가 이미 새 팀으로 바뀐 이적생(예: BFX→KT)은 이적으로 처리
@@ -220,13 +230,13 @@ const PlayerPage = () => {
   const stay27 = t27 && found && t27 === found.teamShort && (!career.length || orgOf(career[career.length - 1].team) === curOrg);
   if (stay27 && career.length) career[career.length - 1] = { ...career[career.length - 1], to: 2027 };
   // 다른 팀과 2027 계약이 확정됐으면 그 팀(2027)을 이적 목록 맨 위에 둔다
-  const next27 = t27 && !stay27 && (found || extra || s) ? { team: gprTeamMap[t27]?.name || t27, from: 2027, to: 2027 } : null;
+  const next27 = t27 && !stay27 && (found || extra || s) ? { team: (gprTeamMap[t27] || PLANNED_TEAMS[t27])?.name || t27, from: 2027, to: 2027 } : null;
   // 1군 로스터(lolesports)에 있어도 1군 출전이 KeSPA CUP뿐이면(예: Haetae — KeSPA CUP만 T1, 나머지 T1A) 1군 선수로 치지 않고 경력상 마지막 팀을 소속으로 표시, 후보 표시 없음
-  const rawCareer0 = playerCareers.players?.[playerId] || [];
+  const rawCareer0 = careerOf(playerId, p.name);
   const acadNow = !!(found && !next27 && kespaOnly(playerId));
   const acadC = acadNow && rawCareer0[rawCareer0.length - 1]; // 2군 이름 그대로(1군과 합쳐지기 전)
   // 연도별 기록: 올해는 lolesports(CtO 포함), 지난 시즌은 Leaguepedia. 동명이인은 그 해 경력 팀(같은 구단)으로 구분
-  const rawCareer = playerCareers.players?.[playerId] || [];
+  const rawCareer = careerOf(playerId, p.name);
   const pastOf = (y) => {
     const list = py?.years?.[y]?.[String(p.name || '').trim().toLowerCase()];
     if (!list) return null;
@@ -251,21 +261,23 @@ const PlayerPage = () => {
   const bgKey = PLAYER_WORLDS_TEAM[String(p.name || '').split(' ').pop().toLowerCase()];
 
   return (
-    <div className="lol-page relative overflow-hidden min-h-screen bg-gradient-to-br from-[#0a1428] via-[#1e2328] to-[#0a1428] p-6 md:p-12 text-white">
+    <div className="lol-page relative overflow-hidden min-h-screen bg-gradient-to-br from-[#0a1428] via-[#1e2328] to-[#0a1428] p-4 md:p-8 text-white">
       <ChampionBackground bgKey={bgKey} resetKey={playerId} />
-      <div className="relative max-w-2xl mx-auto">
-        <button onClick={() => navigate(-1)} className="flex items-center gap-1 text-white/40 hover:text-white/70 transition-colors text-sm font-bold mb-8">
+      <div className="relative w-full text-left">
+        <button onClick={() => navigate(-1)} className="flex items-center gap-1 text-white/40 hover:text-white/70 transition-colors text-sm font-bold mb-6">
           <ChevronLeft size={16} />
           돌아가기
         </button>
 
+        {/* 넓은 화면: 왼쪽 선수 정보·경력 / 오른쪽 시즌 기록이 남은 너비 전부. 좁은 화면: 위아래로 쌓임 */}
+        <div className="grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
         {/* 선수 헤더 */}
-        <div className="flex items-center gap-5 mb-8 pb-8" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-          <div className="w-24 h-24 rounded-2xl overflow-hidden bg-white/5 shrink-0">
-            {p.image && <img src={p.image} alt={p.name} className="w-full h-full object-cover object-top" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+        <div className="flex items-center gap-5 pb-8 border-b border-white/[0.08] lg:flex-col lg:items-stretch lg:p-5 lg:rounded-2xl lg:border lg:bg-[#232733]/80">
+          <div className="w-24 h-24 lg:w-full lg:h-auto lg:aspect-square rounded-2xl overflow-hidden bg-white/5 shrink-0">
+            {p.image && <img src={p.image} alt={p.name} className="w-full h-full object-cover" style={photoFocus(p.image)} onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
           </div>
           <div className="min-w-0">
-            <h1 className="text-2xl md:text-3xl font-black text-white truncate">{p.name}</h1>
+            <h1 className="!my-0 !leading-normal text-2xl md:text-3xl lg:text-4xl font-black tracking-[-0.02em] text-white truncate">{p.name}</h1>
             {realName && <p className="text-white/50 text-sm mt-0.5">{realName}</p>}
             <div className="flex items-center gap-3 mt-2 text-sm text-white/60 flex-wrap">
               <span className="inline-flex items-center gap-1"><RoleIcon role={p.role} size={16} /></span>
@@ -273,7 +285,7 @@ const PlayerPage = () => {
               {extra && !next27 && <span className="text-[11px] font-bold text-white/40">{extra.note}</span>}
               {(found || next27) && (
                 <button onClick={() => navigate(`/lol/prediction/team/${next27 ? t27 : found.teamShort}`)} className="inline-flex items-center gap-1.5 font-bold text-white/80 hover:text-white">
-                  <AutoContrastLogo src={next27 ? gprTeamMap[t27]?.logo : acadNow ? logoOfTeam(acadC.team, acadC.to) : teamLogo} className="w-5 h-5 object-contain" />
+                  <AutoContrastLogo src={next27 ? (gprTeamMap[t27] || PLANNED_TEAMS[t27])?.logo : acadNow ? logoOfTeam(acadC.team, acadC.to) : teamLogo} className="w-5 h-5 object-contain" />
                   {next27 ? next27.team : acadNow ? acadC.team : (team?.name || found.teamShort)}
                   {next27 ? <span className="font-normal text-white/45">(2027)</span> : acadNow ? <span className="font-normal text-white/45">({fmtYears(acadC)})</span> : career.length > 0 && <span className="font-normal text-white/45">({fmtYears(career[career.length - 1])})</span>}
                 </button>
@@ -282,7 +294,7 @@ const PlayerPage = () => {
             </div>
             {/* 역대 팀 — 팀 이름(입단 시즌 - 마지막 활동 시즌), 1시즌이면 팀 이름(시즌). 출처 Leaguepedia */}
             {(career.length > 1 || next27 || extra || (!found && career.length > 0)) && (
-              <ul className="mt-2 flex flex-col gap-1 text-xs text-white/55">
+              <ul className="mt-2 flex flex-col gap-1 text-xs text-white/55 lg:mt-5 lg:pt-5 lg:border-t lg:border-white/[0.08] lg:gap-2 lg:text-sm">
                 {(next27 || extra || !found ? career.slice() : career.slice(0, -1)).reverse().map((c, i) => {
                   const lg = logoOfTeam(c.team, c.nameTo ?? c.to);
                   return (
@@ -298,11 +310,11 @@ const PlayerPage = () => {
         </div>
 
         {st ? (
-          <div>
-            <h2 className="flex items-center text-xs font-black text-white/30 uppercase tracking-widest mb-3">
+          <div className="min-w-0">
+            <h2 className="flex items-center text-xs font-black text-white/50 mb-3">
               {years.length > 1 ? <YearDropdown years={years} value={sel} onChange={(y) => setYear(String(y))} ariaLabel="시즌 선택" /> : sel} <span className="ml-1">시즌 기록</span>
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 lg:gap-4">
               <Stat label="경기" value={st.games} />
               <Stat label="KDA" value={st.kda} sub={`${st.k} / ${st.d} / ${st.a}`} />
               <Stat label="CS/분" value={st.csm} />
@@ -317,18 +329,18 @@ const PlayerPage = () => {
 
             {st.champions?.length > 0 && (
               <div className="mt-8">
-                <h2 className="text-xs font-black text-white/30 uppercase tracking-widest mb-3">주 챔피언</h2>
-                <div className="flex flex-col gap-1.5">
+                <h2 className="text-xs font-black text-white/50 mb-3">주 챔피언</h2>
+                <div className="flex flex-col gap-1.5 lg:gap-3 lg:p-5 lg:rounded-xl lg:border lg:border-white/[0.08] lg:bg-[#232733]/80">
                   {st.champions.map(([c, n]) => (
                     <div key={c} className="flex items-center gap-3 text-sm">
                       {/* 챔피언 아이콘(CommunityDragon, 챔피언 alias 기준) — 로드 실패 시 이름으로 대체 */}
                       <img src={`https://cdn.communitydragon.org/latest/champion/${c}/square`} alt={c} title={c}
-                        className="w-8 h-8 rounded-md object-cover shrink-0 bg-white/5"
+                        className="w-8 h-8 lg:w-11 lg:h-11 rounded-md object-cover shrink-0 bg-white/5"
                         onError={(e) => { e.currentTarget.replaceWith(Object.assign(document.createElement('span'), { textContent: c, className: 'w-8 text-[10px] font-bold text-white/70 truncate' })); }} />
                       <div className="flex-1 h-2 rounded bg-white/5 overflow-hidden">
                         <div className="h-full bg-white/40" style={{ width: `${(n / st.games) * 100}%` }} />
                       </div>
-                      <span className="w-10 text-right font-mono text-white/60">{n}</span>
+                      <span className="w-10 text-right tabular-nums lg:text-base text-white/60">{n}</span>
                     </div>
                   ))}
                 </div>
@@ -339,6 +351,8 @@ const PlayerPage = () => {
         ) : (
           <p className="text-white/30 text-sm text-center py-16">시즌 기록 없음</p>
         )}
+        </div>
+        <Highlights playerId={playerId} />
       </div>
     </div>
   );

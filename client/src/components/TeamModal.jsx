@@ -1,4 +1,5 @@
 // client/src/components/TeamModal.jsx
+import AutoContrastLogo from './AutoContrastLogo';
 import React, { useEffect } from 'react';
 import { kespaOnly } from '../utils/kespaOnly';
 import RoleIcon from './RoleIcon';
@@ -7,6 +8,7 @@ import rosters from '../data/lolRosters.json';
 import gprTeamsData from '../data/gprTeams.json';
 import { textOn } from '../utils/colorContrast';
 import gpr from '../data/lolGpr.json';
+import { photoFocus } from '../utils/photoFocus';
 
 const gprTeamMap = Object.fromEntries(gprTeamsData.teams.map(t => [t.short, t]));
 const leagueColorMap = Object.fromEntries(gpr.regions.map(r => [r.key, r.color]));
@@ -20,7 +22,8 @@ const PlayerCard = ({ player, leagueColor }) => (
         <img
           src={player.image}
           alt={player.name}
-          className="w-full h-full object-cover object-top"
+          className="w-full h-full object-cover"
+          style={photoFocus(player.image)}
           onError={e => { e.currentTarget.style.display = 'none'; }}
         />
       ) : (
@@ -30,7 +33,7 @@ const PlayerCard = ({ player, leagueColor }) => (
     <div className="text-center min-w-0">
       <div className="font-black text-white text-sm leading-tight">{player.name}</div>
       {(player.firstName || player.lastName) && (
-        <div className="text-white/40 text-[10px] leading-tight mt-0.5 truncate">
+        <div className="text-white/40 text-[10px] leading-normal mt-0.5 truncate">
           {[player.firstName, player.lastName].filter(Boolean).join(' ')}
         </div>
       )}
@@ -78,7 +81,7 @@ const TeamModal = ({ teamShort, onClose }) => {
         {/* 헤더 */}
         <div className="flex items-center gap-4 p-5 pb-4" style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
           {team.logo && (
-            <img src={team.logo} alt={team.short} className="w-12 h-12 object-contain shrink-0" />
+            <AutoContrastLogo src={team.logo} alt={team.short} className="w-12 h-12 object-contain shrink-0" />
           )}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">

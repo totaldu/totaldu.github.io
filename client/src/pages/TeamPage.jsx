@@ -1,4 +1,5 @@
 // client/src/pages/TeamPage.jsx
+import AutoContrastLogo from '../components/AutoContrastLogo';
 import React, { useEffect, useState } from 'react';
 import { kespaOnly, academyTeam } from '../utils/kespaOnly';
 import RoleIcon from '../components/RoleIcon';
@@ -13,8 +14,10 @@ import leaguesData from '../data/lolLeagues.json';
 import { textOn } from '../utils/colorContrast';
 import ChampionBackground from '../components/ChampionBackground';
 import tpr from '../data/lolTpr.json';
+import { PLANNED_TEAMS } from '../utils/plannedTeams';
 import extraPlayers from '../data/lolExtraPlayers.json';
 import stove from '../data/lckStove2027.json';
+import { photoFocus } from '../utils/photoFocus';
 
 const gprTeamMap = Object.fromEntries(gprTeamsData.teams.map(t => [t.short, t]));
 const leagueColorMap = Object.fromEntries(gpr.regions.map(r => [r.key.toLowerCase(), r.color]));
@@ -31,7 +34,8 @@ const STOVE_UNTIL = '2027-01-14';
 const ALL_PLAYERS = [...Object.values(rosters.rosters).flatMap((r) => r.players || []), ...Object.entries(extraPlayers.players).map(([id, p]) => ({ ...p, id }))];
 const TPR_ROLE = { Top: 'top', Jungle: 'jungle', Mid: 'mid', Bot: 'bottom', Support: 'support' };
 // 다른 팀과 2027 '계약'이 확정된 선수(로스터에 남아 있어도 이 팀 2군으로 치지 않음)
-const signedElsewhere = (name, short) => stove.teams.some((t) => t.short !== short && Object.values(t.players).flat().some((x) => x?.basis === '계약' && x.name.trim().toLowerCase() === name.trim().toLowerCase()));
+const signedElsewhere = (name, short) => (tpr.teams || []).some((t) => t.short !== short && t.players.some((x) => !x.predicted && x.name.trim().toLowerCase() === name.trim().toLowerCase()))
+  || stove.teams.some((t) => t.short !== short && Object.values(t.players).flat().some((x) => x?.basis === '계약' && x.name.trim().toLowerCase() === name.trim().toLowerCase()));
 export const contracted2027 = (short) => {
   if (new Date().toISOString().slice(0, 10) >= STOVE_UNTIL) return null;
   // TPR 대상 팀이 아니면(계약 확정 선수 0명 등) 빈 로스터
@@ -54,7 +58,7 @@ export const contracted2027 = (short) => {
 const TeamPage = () => {
   const { teamShort } = useParams();
   const navigate = useNavigate();
-  const team = gprTeamMap[teamShort];
+  const team = gprTeamMap[teamShort] || PLANNED_TEAMS[teamShort];
   const roster = rosters.rosters[teamShort];
   const leagueColor = leagueColorMap[team?.league?.toLowerCase()] || '#888';
   // 상세 페이지 진입 시 항상 최상단부터 표시(이전 페이지의 스크롤 위치가 남지 않게).
@@ -74,7 +78,7 @@ const TeamPage = () => {
   const c27 = contracted2027(teamShort);
   // 로스터는 1·2군 공용 → 2군(2군 팀 소속·KeSPA CUP만 출전·2027 미계약)도 모두 표시, 포지션마다 1군 먼저.
   const all = roster?.players || [];
-  const pool = c27 ? [...c27, ...all.filter((x) => !c27.some((c) => c.name.toLowerCase() === x.name.trim().toLowerCase()) && !signedElsewhere(x.name, teamShort)).map((x) => ({ ...x, academy: true }))]
+  const pool = c27 ? [...c27, ...all.filter((x) => !c27.some((c) => c.name.toLowerCase() === x.name.trim().toLowerCase()) && !signedElsewhere(x.name, teamShort) && !tpr.left?.[teamShort]?.includes(x.name.trim().toLowerCase())).map((x) => ({ ...x, academy: true }))]
     : all.map((x) => (kespaOnly(x.id) ? { ...x, academy: true } : x));
   // 현재 로스터만 — 2군 표시 선수 중 경력(Leaguepedia) 마지막 팀이 다른 팀이면 이미 떠난 선수로 보고 제외
   const base = (roster?.team?.name || team.name || '').toLowerCase();
@@ -103,7 +107,7 @@ const TeamPage = () => {
         <div className="flex items-center gap-5 md:gap-6 mb-10 pb-8 border-b border-white/[0.08]">
           {(team.logo || roster?.team?.image) && (
             <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl bg-white/[0.04] border border-white/[0.08] backdrop-blur-sm flex items-center justify-center shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-              <img src={team.logo || roster.team.image} alt={team.short} className="w-14 h-14 md:w-16 md:h-16 object-contain" />
+              <AutoContrastLogo src={team.logo || roster.team.image} alt={team.short} className="w-14 h-14 md:w-16 md:h-16 object-contain" />
             </div>
           )}
           <div className="min-w-0">
@@ -116,7 +120,8 @@ const TeamPage = () => {
             </span>
             <h1 className="text-3xl md:text-[40px] leading-[1.1] font-black tracking-[-0.03em] text-white">{team.name}</h1>
             <div className="flex items-center gap-2 mt-3 flex-wrap text-xs tabular-nums">
-              <span className="px-2.5 h-7 inline-flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/[0.08] text-white/50">GPR <span className="font-bold text-white">{team.score}</span></span>
+              <span className="px-2.5 h-7 inline-flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/[0.08] text-white/50">{team.planned ? 'TPR' : 'GPR'} <span className="font-bold text-white">{(team.planned ? team.tpr : team.score) ?? '-'}</span></span>
+              {team.planned && <span className="px-2.5 h-7 inline-flex items-center rounded-full border border-violet-300/30 text-violet-300/80 font-bold" title="2027 리그 참가 예정 — 공식 발표 전(언론 보도 기준)">예정</span>}
               {team.w != null && <span className="px-2.5 h-7 inline-flex items-center rounded-full bg-white/[0.06] border border-white/[0.08] text-white/80 font-bold">{team.w}승 {team.l}패</span>}
               {roster?.team?.homeLeague?.region && <span className="px-2.5 h-7 inline-flex items-center rounded-full bg-white/[0.06] border border-white/[0.08] text-white/50">{roster.team.homeLeague.region}</span>}
             </div>
@@ -140,14 +145,15 @@ const TeamPage = () => {
                       <img
                         src={p.image}
                         alt={p.name}
-                        className="w-full h-full object-cover object-top"
+                        className="w-full h-full object-cover"
+                        style={photoFocus(p.image)}
                         onError={e => { e.currentTarget.style.display = 'none'; }}
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-white/20 text-xs">?</div>
                     )}
                   </div>
-                  <span className="font-black text-white text-sm sm:text-base leading-tight tracking-[-0.01em] truncate max-w-full">{p.name}</span>
+                  <span className="font-black text-white text-sm sm:text-base leading-normal tracking-[-0.01em] truncate max-w-full">{p.name}</span>
                   <span
                     className="mt-1.5 text-[10px] sm:text-xs font-black px-2 py-0.5 rounded-lg"
                     style={{ backgroundColor: leagueColor + '25', color: leagueColor }}
@@ -207,7 +213,7 @@ const TeamPage = () => {
         )}
 
         <p className="text-white/25 text-[11px] text-right mt-10 pt-4 border-t border-white/[0.06]">
-          출처: lolesports.com · {rosters.updatedAt} 기준
+          출처: {team.planned ? `Leaguepedia (CC BY-SA) · ${tpr.generatedAt.slice(0, 10)}` : `lolesports.com · ${rosters.updatedAt}`} 기준
         </p>
       </div>
     </div>
